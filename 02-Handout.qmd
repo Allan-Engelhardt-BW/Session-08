@@ -1,0 +1,107 @@
+---
+title: "Session 8 Handout: The Modern Actuarial Workflow"
+format: html
+---
+
+## 1. The "Happy Path" Workflow
+
+This is the standard lifecycle of a model change in a production environment.
+
+### Step 1: Branch
+
+Never work on `main`. Create a safe space for your changes.
+
+```bash
+git checkout main
+git pull origin main  # Get latest changes
+git checkout -b feature/my-new-assumption
+```
+
+### Step 2: Work & Test
+
+Make your changes to the code or data. Then, **run the tests**.
+
+```bash
+pytest
+```
+
+*If the tests fail, fix them before proceeding.*
+
+### Step 3: Commit
+
+Save your changes locally.
+
+```bash
+git add .
+git commit -m "Update inflation assumption to 5%"
+```
+
+### Step 4: Push & PR
+
+Send your changes to the server and ask for review.
+
+```bash
+git push origin feature/my-new-assumption
+```
+
+*Go to GitHub/GitLab/Azure DevOps and click "Create Pull Request".*
+
+### Step 5: Review & Merge
+
+A colleague reviews your PR. Once approved, merge it into `main`.
+
+---
+
+## 2. Automated Testing with Pandera
+
+`pandera` allows you to define a "Schema" for your dataframes. It's like a bouncer for your data.
+
+### Basic Syntax
+
+```python
+import pandera as pa
+
+# Define the rules
+schema = pa.DataFrameSchema({
+    "ColumnName": pa.Column(
+        float, 
+        checks=[
+            pa.Check.ge(0),  # Greater than or equal to 0
+            pa.Check.le(1)   # Less than or equal to 1
+        ],
+        nullable=False       # No NaNs allowed
+    )
+})
+
+# Apply the rules
+validated_df = schema.validate(df)
+```
+
+### Common Checks for Reserving
+
+- **Monotonicity**: `pa.Check(lambda s: s.is_monotonic_increasing)` (for cumulative claims)
+- **Range**: `pa.Check.in_range(min_value, max_value)`
+- **Unique**: `pa.Check(lambda s: s.is_unique)` (for Policy IDs)
+
+
+## 3. Lab Exercises
+
+### Exercise A: The Safety Net
+
+1.  Open `Session-08/Lab-Starter/test_pipeline.py`.
+2.  Run `pytest` in the terminal. You should see failures or errors because the tests are empty/failing.
+3.  Implement the `ReservingSchema` in `test_pipeline.py`.
+    - `Paid` claims must be non-negative.
+    - `CaseReserves` must be non-negative.
+    - `Incurred` (`Paid` + `Case`) must be monotonic increasing for each cohort (optional challenge!).
+4.  Run `pytest` again. Fix the data or the test until it passes.
+
+### Exercise B: The Diff Report
+
+1.  Open `Session-08/Lab-Starter/diff_report.qmd`.
+2.  Render it using the command line to compare Q3 and Q4:
+    ```bash
+    quarto render diff_report.qmd -P old_file:data/reserves_q3.csv -P new_file:data/reserves_q4.csv
+    ```
+3.  Open the generated HTML. Does it correctly identify the movement?
+4.  Modify the report to add a chart showing the difference by Cohort Year.

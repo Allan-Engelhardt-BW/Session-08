@@ -1,0 +1,717 @@
+---
+title: "Session 8: Packaging Your Code"
+subtitle: "From Scripts to Libraries with uv"
+author:
+  - name: "Allan Engelhardt"
+    affiliation:
+      - ref: bw
+    url: "https://www.linkedin.com/in/cybaea/"
+    email: "Allan.Engelhardt@barnett-waddingham.co.uk"
+    corresponding: true
+title-slide-attributes: 
+  data-background-image: "/images/inbal-malca-NhlKx6Uvm3E-unsplash.jpg"
+  data-background-color: "black"
+execute:
+  cache: true
+format:
+  revealjs:
+    slide-number: true
+    number-sections: false
+    number-depth: 1
+    mermaid-format: svg
+---
+
+# {background-image="/images/crazy-nana-BFBAmGePnpU-unsplash.jpg"}
+
+## Your menu of exercises {.smaller}
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+- [ ] [Sesssion-07/02-Exercises.qmd](../Session-07/02-Exercises.html)
+    1.  Finishing the "curve fitting" Shiny app
+- [ ] 03-AI-Challenge: build a simple Shiny app with AI chatbot
+    1.  The Starter App
+    2.  The "Translator" (Prompt Engineering): Define the System Prompt
+    3.  The Chat Logic
+    4.  The Feedback Loop
+    5.  Bonus: Fuzzy matching
+- [ ] 04-Performance-Handout - make your Shiny app snappy!
+    1.  Open `performance_lab.py`. It is **painfully slow**.
+    2.  Identify why (Hint: `time.sleep` simulates a slow DB query).
+    3.  Fix it using `@reactive.calc` to cache the data.
+    4.  Add a `debounce` to the slider to prevent "wiggle queries".
+
+:::
+
+::: {.column width="50%"}
+
+- [ ] 06-Git-Lab - collaboration and control
+    1.  Create your own GitHub Repo.
+    2.  Push your Session 7 code (Shiny App + AI Lab).
+    3.  Create a Branch.
+    4.  Make a Change -> PR -> Merge.
+    5.  Set up a PR Template.
+- [ ] 08-Package - build a python package
+    1.  Take the `chainladder_tools.py` file we've been using.
+    2.  Turn it into a proper Python package called `reserving_tools`.
+    3.  Build it.
+    4.  Install it into a test project and verify it works.
+
+:::
+
+::::
+
+# First, let's finish last session! {background-image="/images/astrid-schaffner-qcIkeYYALT4-unsplash.jpg" background-color="black"}
+
+## Where were we?
+
+In Session 6, we built the engine: a Python script that loads data, fits a curve, and saves assumptions.
+
+In Session 7, we build the **Cockpit**.
+
+We will use **Shiny for Python** to create a web application that allows you to:
+
+1.  Visualize the ACPH data interactively.
+2.  **Exclude** specific years (like the 2017 Cladding Shock) from the curve fit.
+3.  **Save** your decisions back to the JSON Assumption Store.
+
+## The Architecture
+
+We are building a "Human-in-the-Loop" system.
+
+*   **Input**: `Policy_Book.parquet`, `Claims_Transaction.parquet`, `assumptions.json`.
+*   **User Action**: Select Product, Toggle Exclusions.
+*   **Reactive Logic**: Filter Data $\rightarrow$ Fit Curve $\rightarrow$ Calculate Ultimate.
+*   **Output**: Plotly Chart, Parameter Table, Updated JSON.
+
+## That was last week
+
+- We did the warmup exercises.
+- We started building the "curve fitting" Shiny app.
+- Where are you all on the project?
+- Do we need more time? [Sesssion-07/02-Exercises.qmd](../Session-07/02-Exercises.html)
+
+![](/images/Screenshot 2026-01-05 133124.png)
+
+# OK?
+
+# AI Challenge {background-image="/images/richard-bell-PMQ4Qd9Fu4I-unsplash.jpg" background-color="black"}
+
+## Let's start
+
+- You should have `AI-Lab-Starter` from https://github.com/Allan-Engelhardt-BW/Session-07
+- Alternatively, there is a copy at `/data/P4A/Session-07/`
+
+## Introduction
+
+The "Holy Grail" of data interfaces is to simply *ask* for what you want.
+Instead of clicking 10 filters to find "High risk timber properties in London", why not just type it?
+
+In this challenge, we will build a **Chat Interface** that converts natural language into data filters.
+
+## The Data {.smaller}
+
+```{python}
+#| label: read-data
+import polars as pl
+from pyprojroot import here
+pl.read_csv(here("Session-07/AI-Lab-Starter/properties.csv"))
+```
+
+## The Architecture
+
+1.  **User** types a query: *"Show me high risk timber buildings in London"*
+2.  **App** sends this query + the *Data Schema* to an LLM (Ollama, Gemini, or Azure).
+3.  **LLM** responds with a structured filter (JSON or SQL-like).
+4.  **App** applies the filter to the Polars DataFrame.
+5.  **App** updates the Data Grid and Map.
+
+## About Ollama
+
+Ollama is a platform for running large language models (LLMs) locally on your machine. It allows you to use advanced AI models like Llama or GPT without relying on cloud-based services. This is particularly useful for:
+
+- **Privacy**: Your data stays on your machine.
+- **Cost**: No API fees or cloud infrastructure costs.
+- **Performance**: Faster response times for local queries.
+- **Development** is substantially the same with hosted enterprise models.
+
+See
+
+- <https://ollama.com/>
+- <https://ollama.com/search>
+- <https://ollama.com/library/llama3.2>
+
+## Setting Up Ollama {.smaller}
+
+I have already done this for you.
+
+1. **Install Ollama**:
+   Ollama provides an installer for Linux, macOS, and Windows. Visit [https://ollama.ai](https://ollama.ai) to download and follow the installation instructions.
+
+2. **Download a Model**:
+   Once installed, you can download a model like Llama 2. Example:
+   ```bash
+   ollama pull llama3.2:3b
+   ```
+
+3. **Run the Ollama Server**:
+   Start the local server to interact with the models.
+   ```bash
+   ollama serve
+   ```
+
+## Test the Setup
+
+Use the CLI to test the model:
+
+```bash
+ollama chat llama3.2:3b # or:
+ollama run llama3.2:3b "When is Epiphany?"
+```
+```{python}
+#| echo: false
+#| label: bash-llama-epihapny
+from IPython.display import Markdown, display
+!ollama run llama3.2:3b "When is Epiphany?" | cat
+```
+
+## Using Ollama in Python {.smaller}
+
+```{python}
+#| label: ai-why-code
+#| cache: true
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+resp = client.chat.completions.create(
+    model="llama3.2:3b",
+    messages=[{"role": "user", "content": "Explain why Reserving Actuaries in insurance should adopt a code-first approach to their workflow"}],
+)
+display(Markdown(resp.choices[0].message.content))
+```
+
+## I love python {.smaller}
+
+```{python}
+#| label: ai-why-python-over-r
+#| cache: true
+resp = client.chat.completions.create(
+    model="llama3.2:3b",
+    messages=[{"role": "user", "content": "List reasons python is better than R for general insurance reserving actuaries"
+    }])
+display(Markdown(resp.choices[0].message.content))
+```
+
+## I love R {.smaller}
+
+```{python}
+#| label: ai-why-r-over-python
+#| cache: true
+resp = client.chat.completions.create(
+    model="llama3.2:3b",
+    messages=[{"role": "user", "content": "List reasons R is better than python for general insurance reserving actuaries"
+    }])
+display(Markdown(resp.choices[0].message.content))
+```
+
+# I'm so glad we finally settled that question... {background-image="/images/chris-kendall-sJ6az6-T1u8-unsplash.jpg" background-color="black"}
+
+
+
+## Exercise 03-AI-Challenge
+
+You have [`03-AI-Challenge.qmd`](../Session-07/03-AI-Challenge.html)
+
+1.  The Starter App
+2.  The "Translator" (Prompt Engineering): Define the System Prompt
+3.  The Chat Logic: 
+    1.  Call the AI
+    2.  Parse and Filter the Response
+4.  The Feedback Loop
+5.  Bonus: Fuzzy matching
+
+# Exercise 03-AI-Challenge done {background-image="/images/vitaly-gariev-tqh3oifWOYE-unsplash.jpg" background-color="black" .unnumbered}
+
+
+
+# Shiny app performance: The need for speed {background-image="/images/dallas-reedy-7nQM55ZcjLg-unsplash.jpg" background-color="black"}
+
+## The "Spinning Wheel of Death"
+
+You build a beautiful app. Your boss opens it.
+
+They move the slider... and wait... and wait...
+
+**Why?**
+
+Because every pixel of movement triggered a massive SQL query.
+
+## Two Key Concepts
+
+To fix this, we need:
+
+1.  **Lazy Evaluation**: Don't cook the meal until the guest orders.
+2.  **Caching**: Don't cook the same meal twice.
+
+# Lazy Evaluation {background-image="/images/kate-stone-matheson-uy5t-CJuIK4-unsplash.jpg" background-color="white"}
+
+## The "Recipe" vs The "Meal"
+
+In **Pandas** (Eager):
+
+```python
+df = pd.read_csv("huge_file.csv") # READS 10GB IMMEDIATELY
+df = df.filter(df['Year'] == 2023)
+```
+
+In **Polars / Snowpark** (Lazy):
+
+```python
+df = pl.scan_csv("huge_file.csv") # READS NOTHING
+df = df.filter(pl.col('Year') == 2023) # ADDS TO RECIPE
+result = df.collect() # EXECUTES OPTIMIZED PLAN
+```
+
+## Why it matters for Apps
+
+If your app has 10 filters, you don't want to query the database 10 times.
+
+You want to build up the **Query Plan** based on the user's inputs, and only execute (`.collect()`) when you need to draw the plot.
+
+# Shiny Optimization {background-image="/images/david-clode-0ftkrjhuabI-unsplash.jpg" background-color="black"}
+
+## The Reactive Graph
+
+Shiny is smart, but you have to help it.
+
+*   `@reactive.calc`: **Calculates and Caches**. Use this for data processing.
+*   `@reactive.effect`: **Side Effects**. Use this for updating UI or printing.
+
+## The Anti-Pattern
+
+```python
+@render.plot
+def plot_1():
+    df = load_huge_data() # RELOADS EVERY TIME
+    return plot(df)
+
+@render.table
+def table_1():
+    df = load_huge_data() # RELOADS AGAIN!
+    return df
+```
+
+## The Pattern (Caching)
+
+```python
+@reactive.calc
+def get_data():
+    return load_huge_data() # LOADS ONCE
+
+@render.plot
+def plot_1():
+    df = get_data() # USES CACHE
+    return plot(df)
+
+@render.table
+def table_1():
+    df = get_data() # USES CACHE
+    return df
+```
+
+## Debounce: "Wait for it..."
+
+Users don't move sliders precisely. They wiggle them.
+
+**Without Debounce**:
+
+Query... Query... Query... Query... (Server melts)
+
+**With Debounce**:
+
+User wiggles... (Wait 500ms)... User stops. -> **Query**.
+
+```python
+from shiny.reactive import Value
+
+input_slider = Value(0)
+
+@reactive.effect
+@reactive.event(input.slider, ignore_init=True)
+def _():
+    # Only update after user stops moving for 0.5s
+    input_slider.set(input.slider())
+```
+
+# Lab Time {background-image="/images/vitaly-gariev-tqh3oifWOYE-unsplash.jpg" background-color="black"}
+
+## Exercise 04-Performance-Handout
+
+We are using `App-Starter` directory and the instructions are in [`04-Performance-Handout`](../Session-07/04-Performance-Handout.html).
+
+1.  Open `performance_lab.py`. It is **painfully slow**.
+2.  Identify why (Hint: `time.sleep` simulates a slow DB query).
+3.  Fix it using `@reactive.calc` to cache the data.
+4.  Add a `debounce` to the slider to prevent "wiggle queries".
+
+Make it snappy!
+
+# Exercise 04-Performance-Handout done {background-image="/images/vitaly-gariev-tqh3oifWOYE-unsplash.jpg" background-color="black" .unnumbered}
+
+# Words from the trenches {background-image="/images/national-library-of-scotland-i3sU1kP55fc-unsplash.jpg" background-color="black"}
+
+## Best practice/tips for developing Shiny (for Python) apps
+
+1.	Modularity is key
+
+    -	Make extensive use of Shiny modules <https://shiny.posit.co/py/docs/modules.html> not only for repetitive parts of your app (which is what the documentation focusses on) but also for simply splitting up large parts of the app both physically and conceptually.
+    -	Same applies for defining your own classes - highly recommend you write your own class for any important data which is passed throughout the app/modules or used in multiple places (although see point 6 too)
+
+## Best practice/tips for developing Shiny (for Python) apps
+
+2.	Separate business and app logic
+
+    -	Similar to the first point, you want to make sure your app is as 'untangled' as possible, to make it significantly easier to work on and debug
+    -	As much as possible, you should factor your code out into functions that can be run independent of your app
+    -	This is important not only for being able to implement unit tests but also for debugging - if your function works outside your app but not in it then you know your issue is reactivity-related, and you don't have to spend time worrying about the internals of the function
+    -	In practice this means not using input/output within functions, and writing self-contained (non side-effect) functions as much as possible
+
+## Best practice/tips for developing Shiny (for Python) apps
+
+3.	Consider and actively manage dependencies
+
+    -	Technically a dependency could be an app dependency, project dependency, development dependency, build dependency
+    -	In practice, `uv` manages all of this when setup correctly <https://docs.astral.sh/uv/concepts/projects/dependencies/#managing-dependencies>
+    -	If not considered, can make it very hard to collaborate on an app and deploy/share it with others
+
+## Best practice/tips for developing Shiny (for Python) apps
+
+4.	Minimise reactivity
+
+    -	It can be tempting for beginners when starting an app to liberally use `reactive.effect()`s as it’s the most direct/clear way to say 'I want this thing to update and do stuff'
+    -	The problem is you can very quickly run into situations where things are updating 100 times when they only need to once, or end up with circular reactive dependencies
+    -	Take explicit reactive dependencies where possible - consider carefully before using reactive.effect, prefer `reactive.event` instead
+    -	Use `req()` and `reactive.isolate()` as needed to minimise reactive dependencies
+
+## Best practice/tips for developing Shiny (for Python) apps
+
+5.	Use logging
+
+    -	Use the logging module logging <https://docs.python.org/3/library/logging.html> to track what is being run when, e.g. including a debug at the top of reactive elements lets you see exactly when each one is being run
+    -	Very helpful for debugging, especially when someone less experienced or a customer is using your app - you can see how they reached a point where an error occurred
+    -	As apps get more advanced you can add custom handlers for writing to multiple locations; [integrate with Snowflake](https://docs.snowflake.com/en/developer-guide/logging-tracing/logging-python); and [use QueueHandlers](https://docs.python.org/3/howto/logging-cookbook.html#dealing-with-handlers-that-block) for logging asynchronously to avoid performance issues
+
+6.	Understand mutability
+
+    - i.e. this page is important and I imagine would trip up a lot of beginners <https://shiny.posit.co/py/docs/reactive-mutable.html>
+
+
+# Git recap {background-image="/images/mari-lezhava-q65bNe9fW-w-unsplash.jpg" background-color="black"}
+
+# 1. Why Git?
+
+## The "Save Game" Analogy
+
+**Do you do this?**
+
+*   `Reserving_Q3_v1.xlsm`
+*   `Reserving_Q3_v2_FINAL.xlsm`
+*   `Reserving_Q3_v2_FINAL_UPDATED.xlsm`
+*   `Reserving_Q3_v3_ACTUALLY_FINAL_DO_NOT_TOUCH.xlsm`
+
+## This is madness.
+
+Git fixes this by separating the **State** (the files) from the **History** (the timeline).
+
+*   **Commit**: A "Save Point" in the game. You can always reload it.
+*   **Branch**: A "Parallel Universe". You can try a risky strategy (new assumption), and if it fails, delete the universe. If it works, merge it back.
+
+# 2. The Solo Workflow
+
+## The Cycle
+
+1.  **Edit**: You change some code (or `assumptions.json`).
+2.  **Stage (Add)**: You pick *which* files you want to save.
+    *   `git add .` (Everything)
+    *   `git add assumptions.json` (Just the assumptions)
+3.  **Commit**: You permanently save this snapshot.
+    *   `git commit -m "Updated inflation to 3.5%"`
+4.  **Push**: You upload your save games to the cloud (GitHub).
+
+## The "Oops" Button
+
+You deleted the wrong function. It was working 10 minutes ago.
+
+**Without Git**: *Panic*. Ctrl+Z 500 times.
+
+**With Git**:
+
+```bash
+# Go back to the last save
+git restore app.py
+
+# OR: Go back to a specific save from Tuesday
+git checkout a1b2c3d .
+```
+
+# 3. Pull Requests (PRs)
+
+## It's not just for "Pulling"
+
+A **Pull Request** is actually a **Request for Review**.
+
+1.  **Discussion**: "Why did you choose this threshold?"
+2.  **Documentation**: The PR description is part of the **Audit Trail**.
+3.  **Conduct**: Actuarial Standards require we document *who* made a decision and *why*.
+
+> "I have built this feature in my parallel universe. Please check it before I merge it into the main reality."
+
+Even if you work **alone**, PRs are useful. They force you to review your own work diff before it becomes "fact".
+
+## The Anatomy of a Good PR
+
+*   **Title**: Short, imperative. "Fix inflation calc", not "Fixed the thing".
+*   **Description**:
+    *   **Context**: "Reserving team asked for inflation assumption update."
+    *   **Changes**: "Updated `assumptions.json`."
+    *   **Impact**: "Reserves increase by £5m."
+
+# 4. Process & Control
+
+## Standardizing the "Why"
+
+Different changes need different checks.
+
+*   **Typo Fix**: "Just merge it."
+*   **Refactoring**: "Check the tests pass."
+*   **Methodology Change**: "Need Head of Reserving approval + 4-eye check."
+
+We use **Pull Request Templates** to enforce this.
+
+## Example: The Actuarial Template {.smaller}
+
+`.github/pull_request_template.md`:
+
+```markdown
+# Change Type
+- [ ] Bug Fix
+- [ ] Methodology Change
+- [ ] Assumptions Update
+
+# Checklist
+- [ ] Run unit tests locally?
+- [ ] Updated IEV numbers?
+- [ ] Approved by methodology committee? (If applicable)
+
+# Risk Assessment
+(Describe impact on Solvency II numbers)
+```
+
+## Approvers (Code Owners)
+
+Who is allowed to press the green "Merge" button?
+
+We can define this in a file called `CODEOWNERS`:
+
+```bash
+# All Python files need the Lead Developer
+*.py    @nhbc/dev-lead
+
+# All assumptions need the Chief Actuary
+*.json    @nhbc/chief-actuary
+```
+
+This ensures **Audit Compliance** automatically. No email chains needed.
+
+# 5. Lab Time
+
+## Exercise 06-Git-Lab
+
+Instructions in [`06-Git-Lab`](../Session-07/06-Git-Lab.html)
+
+1.  Create your own GitHub Repo.
+2.  Push your Session 7 code (Shiny App + AI Lab).
+3.  Create a Branch.
+4.  Make a Change -> PR -> Merge.
+5.  Set up a PR Template.
+
+# Exercise 06-Git-Lab done {background-image="/images/vitaly-gariev-tqh3oifWOYE-unsplash.jpg" background-color="black" .unnumbered}
+
+
+
+
+
+
+
+
+
+
+
+
+# {background-image="/images/clemens-van-lay-5eThdzpVqyE-unsplash.jpg" background-color="black"}
+
+# Session 8: Packaging Your Code {background-image="/images/inbal-malca-NhlKx6Uvm3E-unsplash.jpg" background-color="black"}
+
+### From Scripts to Libraries with uv
+
+# The Problem {background-color="black"}
+
+## The "Copy-Paste" Lifecycle
+
+1.  You write a great function `calculate_ibnr()` in `project_A`.
+2.  You need it in `project_B`.
+3.  You copy the file `tools.py` to `project_B`.
+4.  You find a bug in `project_A` and fix it.
+5.  **Oops**: `project_B` still has the bug.
+
+## The Solution: Packages
+
+Instead of copying files, we want to do this:
+
+```bash
+uv add reserving-tools
+```
+
+And in Python:
+
+```python
+from reserving_tools import calculate_ibnr
+```
+
+When you update `reserving-tools`, **all** your projects get the fix.
+
+# Anatomy of a Package {background-color="black"}
+
+## The Structure
+
+A modern Python package (using `uv`) looks like this:
+
+```text
+my-package/
+├── pyproject.toml       <-- The Recipe
+├── README.md            <-- The Instructions
+└── src/                 <-- The Code
+    └── my_package/
+        ├── __init__.py
+        └── tools.py
+```
+
+## `pyproject.toml`: The Recipe
+
+This file tells Python "I am a package".
+
+```toml
+[project]
+name = "reserving-tools"
+version = "0.1.0"
+description = "Common actuarial tools for NHBC"
+authors = [{ name = "Actuary A", email = "a@nhbc.co.uk" }]
+dependencies = [
+    "pandas",
+    "chainladder",
+    "scipy"
+]
+```
+
+## `src`: The Code
+
+We put our code in a `src` directory. This is a "Best Practice" (The Src Layout).
+
+*   It prevents "import errors" where you accidentally import the local folder instead of the installed package.
+*   It keeps the root directory clean.
+
+# Live Demo: Creating a Package {background-color="black"}
+
+## Step 1: Initialize
+
+We use `uv` to create the structure for us.
+
+```bash
+# Create a new directory
+mkdir reserving-tools
+cd reserving-tools
+
+# Initialize as a library
+uv init --lib
+```
+
+`uv` will create the `pyproject.toml` and the `src` folder for you.
+
+## Step 2: Add Dependencies
+
+Our tools use `pandas` and `chainladder`. We need to tell the package that.
+
+```bash
+uv add pandas chainladder scipy
+```
+
+This updates `pyproject.toml` automatically.
+
+## Step 3: Move the Code
+
+We take our existing `chainladder_tools.py` and move it into the package.
+
+**From**:
+`Old_Project/chainladder_tools.py`
+
+**To**:
+`reserving-tools/src/reserving_tools/chainladder_tools.py`
+
+## Step 4: Build the Wheel 🎡
+
+A **Wheel** (`.whl`) is the standard distribution format for Python. It's a zipped file containing your code and metadata.
+
+```bash
+uv build
+```
+
+Output:
+`dist/reserving_tools-0.1.0-py3-none-any.whl`
+
+## Step 5: Install it!
+
+Now, go to your **Analysis Project** (e.g., Session 8 Lab).
+
+```bash
+# Install from the local file
+uv add ../reserving-tools/dist/reserving_tools-0.1.0-py3-none-any.whl
+```
+
+Now you can use it!
+
+```python
+import reserving_tools
+```
+
+# Lab Time {background-color="black"}
+
+## Exercise 08-Package
+
+Use [`02-Handout`](02-Handout.html) and the `Lab-Starter` directory.
+
+1.  Take the `chainladder_tools.py` file we've been using.
+2.  Turn it into a proper Python package called `reserving_tools`.
+3.  Build it.
+4.  Install it into a test project and verify it works.
+
+# Exercise 08-Package done {background-image="/images/vitaly-gariev-tqh3oifWOYE-unsplash.jpg" background-color="black" .unnumbered}
+
+
+
+
+# Recap {background-color="black"}
+
+## Tell me what you have learnt
+
+# What's next for you? {background-color="black"}
+
+# {background-image="/images/matt-jones-oxjo1IQBK7M-unsplash.jpg" background-color="black"}
+
+::: {.r-fit-text}
+**https://www.linkedin.com/in/cybaea/**
+:::
+
+![](/images/qrcode_cybaea.png)
+

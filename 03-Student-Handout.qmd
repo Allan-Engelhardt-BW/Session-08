@@ -1,0 +1,248 @@
+---
+title: "Session 8 Lab: Productionisation & Collaboration"
+subtitle: "Packaging, Git, and The Modern Workflow"
+format: html
+editor: source
+---
+
+# Introduction
+
+Welcome to the final lab of the course! Today we are crossing the bridge from "Individual Contributor" to "Engineering Team".
+
+We have two main missions:
+1.  **Packaging**: Turn your loose scripts into a professional Python library.
+2.  **Collaboration**: Simulate a Git merge conflict and survive it.
+
+---
+
+# Part 1: Packaging Your Code
+
+In this section, you will take the `chainladder_tools.py` file (which we have been copying and pasting between projects) and turn it into a proper, installable Python package called `reserving_tools`.
+
+## Prerequisites
+
+You should have `uv` installed and ready to go.
+
+## Exercise 1: Create the Package Structure
+
+We will create a new library project using `uv`.
+
+1.  Open your terminal.
+2.  Navigate to the `Session-08/Lab-Starter` directory.
+3.  Run the following command to initialize a new library:
+
+```bash
+uv init --lib reserving_tools
+```
+
+4.  Navigate into the new directory:
+
+```bash
+cd reserving_tools
+```
+
+5.  Explore the structure created. You should see:
+    *   `pyproject.toml`: The configuration file.
+    *   `src/reserving_tools/`: The source code directory.
+    *   `README.md`: The documentation.
+
+## Exercise 2: Migrate the Code
+
+Now we need to move our existing logic into the package.
+
+1.  Locate the `chainladder_tools.py` file in the `Session-08/Lab-Starter` folder.
+2.  Copy this file into `Session-08/Lab-Starter/reserving_tools/src/reserving_tools/`.
+3.  Rename it to `tools.py` (optional, but cleaner) or keep it as `chainladder_tools.py`.
+4.  **Important**: We need to expose the `Methodius` class so users can import it easily.
+    *   Open `src/reserving_tools/__init__.py`.
+    *   Add the following line:
+        ```python
+        from .chainladder_tools import Methodius
+        ```
+    *   This allows users to do `from reserving_tools import Methodius` instead of `from reserving_tools.chainladder_tools import Methodius`.
+
+## Exercise 3: Define Dependencies
+
+Our code relies on `pandas`, `chainladder`, and `scipy`. We need to tell `uv` about these requirements.
+
+1.  Run the following command inside your `reserving_tools` directory:
+
+```bash
+uv add pandas chainladder scipy
+```
+
+2.  Inspect `pyproject.toml`. You should see these added to the `dependencies` list.
+
+## Exercise 4: Build the Package
+
+Now we create the distribution file (the "Wheel").
+
+1.  Run the build command:
+
+```bash
+uv build
+```
+
+2.  Look in the `dist/` folder. You should see a `.whl` file (e.g., `reserving_tools-0.1.0-py3-none-any.whl`). This file contains your entire package!
+
+## Exercise 5: The "Client" Test
+
+Now, let's pretend to be a user of your new package.
+
+1.  Go back up to `Session-08/Lab-Starter`.
+2.  Create a new folder called `my_analysis`.
+3.  Initialize a new project (application, not library):
+    ```bash
+    uv init my_analysis
+    cd my_analysis
+    ```
+4.  **The Magic Moment**: Install your package into this new project.
+    ```bash
+    uv add ../reserving_tools/dist/reserving_tools-0.1.0-py3-none-any.whl
+    ```
+5.  Create a file `main.py` and try to import it:
+
+```python
+from reserving_tools import Methodius
+import chainladder as cl
+import pandas as pd
+
+print("Success! I imported Methodius:", Methodius)
+```
+
+6.  Run it: `uv run main.py`.
+
+---
+
+# Part 2: The Git Clinic
+
+In this section, you will simulate a common "nightmare" scenario: a merge conflict. You will play the role of two developers: "You" and a "Colleague" (who is also you, but let's pretend).
+
+## Step 1: The Setup
+
+1.  Navigate to the `Session-08/Lab-Starter` directory in your terminal.
+2.  Ensure you are on the `main` branch and it is clean.
+
+```bash
+git checkout main
+git status
+```
+
+## Step 2: The Feature Branch
+
+You are going to work on a new feature.
+
+1.  Create a new branch called `feature/rate-change`.
+
+```bash
+git checkout -b feature/rate-change
+```
+
+2.  Open `collaboration_lab.py`.
+3.  Find the `calculate_premium` function.
+4.  Change the `base_rate` from `100` to `120`.
+
+```python
+def calculate_premium(exposure, rate_class):
+    base_rate = 120  # Changed from 100
+    # ... rest of function
+```
+
+5.  Save the file.
+6.  Commit your changes.
+
+```bash
+git add collaboration_lab.py
+git commit -m "Increase base rate to 120"
+```
+
+## Step 3: The Conflict (Simulated)
+
+While you were working, your "colleague" pushed a change to `main`. We will simulate this by switching back to `main` and making a *different* change to the same line.
+
+1.  Switch back to `main`.
+
+```bash
+git checkout main
+```
+
+2.  Open `collaboration_lab.py` again.
+3.  Change the `base_rate` from `100` to `110`.
+
+```python
+def calculate_premium(exposure, rate_class):
+    base_rate = 110  # Changed from 100
+    # ... rest of function
+```
+
+4.  Save the file.
+5.  Commit this change.
+
+```bash
+git add collaboration_lab.py
+git commit -m "Adjust base rate to 110 based on audit"
+```
+
+## Step 4: The Merge
+
+Now, you want to merge your feature branch into `main`.
+
+1.  Try to merge `feature/rate-change`.
+
+```bash
+git merge feature/rate-change
+```
+
+2.  **BOOM!** You should see a message like:
+
+```
+Auto-merging collaboration_lab.py
+CONFLICT (content): Merge conflict in collaboration_lab.py
+Automatic merge failed; fix conflicts and then commit the result.
+```
+
+## Step 5: The Resolution
+
+1.  Open `collaboration_lab.py` in VS Code.
+2.  You will see the conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
+3.  VS Code often provides "Accept Current Change", "Accept Incoming Change", "Accept Both Changes" buttons.
+4.  **Decide**: Let's say we want to compromise at `115`.
+5.  Delete the markers and the conflicting lines, and replace them with:
+
+```python
+    base_rate = 115
+```
+
+6.  Save the file.
+
+## Step 6: Finalize
+
+1.  Tell Git you have resolved the conflict.
+
+```bash
+git add collaboration_lab.py
+```
+
+2.  Complete the merge commit.
+
+```bash
+git commit
+```
+
+(If a text editor opens for the commit message, just save and close it).
+
+3.  Verify the history.
+
+```bash
+git log --graph --oneline --all
+```
+
+## Bonus: The "Undo" Button
+
+If you have time, try this:
+
+1.  Make a change to `collaboration_lab.py` that breaks the code (e.g., delete a colon).
+2.  Run `git status`.
+3.  Realize your mistake.
+4.  Run `git checkout collaboration_lab.py` (or `git restore collaboration_lab.py` in newer Git versions).
+5.  Verify the file is back to normal.

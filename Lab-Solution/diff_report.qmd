@@ -1,0 +1,99 @@
+---
+title: "Reserving Diff Report"
+format: html
+params:
+  old_file: "data/reserves_q3.csv"
+  new_file: "data/reserves_q4.csv"
+---
+
+## Introduction
+
+This report compares the reserves from the previous quarter (`old_file`) to the current quarter (`new_file`).
+
+```{python}
+#| tags: [parameters]
+old_file = "data/reserves_q3.csv"
+new_file = "data/reserves_q4.csv"
+```
+
+```{python}
+import polars as pl
+import sys
+import os
+
+# Ensure we can import pipeline from parent directory or current
+sys.path.append(os.path.abspath(".."))
+# For Lab Solution, we might need to point to Lab-Starter pipeline or copy it.
+# Let's assume pipeline.py is available or copied.
+# For simplicity in this solution file, we'll redefine the simple calc or import if possible.
+
+def calculate_chainladder(df):
+    summary = (
+        df.group_by("CohortYear")
+        .agg([
+            pl.col("Paid").sum(),
+            pl.col("Incurred").sum()
+        ])
+        .sort("CohortYear")
+    )
+    summary = summary.with_columns([
+        (pl.col("Incurred") * 0.10).alias("IBNR"),
+        (pl.col("Incurred") * 1.10).alias("Ultimate")
+    ])
+    return summary
+
+# Load and process
+df_old = pl.read_csv(old_file)
+df_new = pl.read_csv(new_file)
+
+res_old = calculate_chainladder(df_old)
+res_new = calculate_chainladder(df_new)
+```
+
+## Movement Analysis
+
+```{python}
+# Join
+merged = res_old.select(["CohortYear", "Ultimate"]).join(
+    res_new.select(["CohortYear", "Ultimate"]),
+    on="CohortYear",
+    suffix="_New"
+).rename({"Ultimate": "Ultimate_Old"})
+
+merged = merged.with_columns([
+    (pl.col("Ultimate_New") - pl.col("Ultimate_Old")).alias("Diff")
+])
+
+merged = merged.with_columns([
+    (pl.col("Diff") / pl.col("Ultimate_Old") * 100).alias("Diff_Pct")
+])
+
+# Display
+from IPython.display import display, Markdown
+
+total_diff = merged["Diff"].sum()
+display(Markdown(f"### Total Movement: £{total_diff:,.0f}"))
+
+# Convert to pandas for styling (Polars styling is limited in some environments)
+display(merged.to_pandas().style.format({
+    "Ultimate_Old": "£{:,.0f}", 
+    "Ultimate_New": "£{:,.0f}", 
+    "Diff": "£{:,.0f}",
+    "Diff_Pct": "{:.1f}%"
+}))
+```
+
+## Visualization
+
+```{python}
+import plotly.express as px
+
+fig = px.bar(
+    merged.to_pandas(), 
+    x="CohortYear", 
+    y="Diff", 
+    title="Reserve Movement by Cohort",
+    labels={"Diff": "Change in Ultimate (£)"}
+)
+fig.show()
+```
